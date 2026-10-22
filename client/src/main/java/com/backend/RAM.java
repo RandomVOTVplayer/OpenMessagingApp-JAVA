@@ -9,12 +9,15 @@ public class RAM {
     I also did not really want to store these in Data.java*/
     
 
-    public static class Volatile_Variables { // Volatile Variables
+    public static class VolVars { // Volatile Variables
         public static volatile Boolean threadStatus = true; //purely so multiple threads can start/stop at the same time.
+        public static volatile Boolean ConInProg = false; // if client connection is in progress
+        public static volatile Boolean ServConInProg = false; // if a server connection is in progress
     }
 
-    public static class Normal_Variables { // Normal Variables
+    public static class StdVars { // Normal Variables
         public static String[] ProgramArgs; // Program Arguments
         public static boolean noFluff = false; // No joke code
+        public static String currentMenu = "";
     }
 }

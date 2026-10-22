@@ -3,12 +3,13 @@ package com.libs;
 import com.api.Menu;
 import com.backend.Data;
 import com.libs.Logging.Logger;
+import java.util.Random;
 
 public class UserKit {
     public static class Generation { // Focuses on Generating values such as a UUID or Encryption key.
         public static void GenUUID() {
             // add generation code here. for now, sets the UUID to "AppleBottomJeans"
-            Data.STORE.userData.uuid = "AppleBottomJeans";
+            Data.STORE.userData.uuid = randomString();
             Logger.log("libs/UserKit/Generation/GenUUID", "INFO", ("UUID created: "+Data.STORE.userData.uuid));
         }
     }
@@ -47,5 +48,15 @@ public class UserKit {
             }
         }
         return true;
+    }
+    private static String randomString() {
+        // not gonna lie, I just copied this from somewhere online and made a few modifications
+        int leftLimit = 48;
+        int rightLimit = 122;
+        int targetStringLength = 10;
+        Random random = new Random();
+
+        String generatedString = random.ints(leftLimit, rightLimit + 1).filter(i -> (i <= 57 || i >= 65) && (i <= 90 || i >= 97)).limit(targetStringLength).collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append).toString();
+        return generatedString;
     }
 }

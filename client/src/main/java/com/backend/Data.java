@@ -7,6 +7,7 @@ public class Data {
         public final UserData userData = new UserData();
         public final TargetInfo targetInfo = new TargetInfo();
         public final Internal internal = new Internal();
+        public final IncomingInformation incomingInformation = new IncomingInformation();
     }
     public static final DataStore STORE = new DataStore();
 
@@ -37,6 +38,11 @@ public class Data {
     public static class RuntimeInformationRepository {
         // Typically information received from a server.
         public static int clientCount = 0;
-        public static String[] connectedUsers;
+        public static String[] connectedUsers; // UUID:Username format
+    }
+    public static class IncomingInformation { // information received from a connection attempt. P2P specific.
+        public String ip = "none";
+        public String username = "none";
+        public String uuid = "none";
     }
 }

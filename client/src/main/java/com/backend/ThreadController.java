@@ -1,10 +1,10 @@
 package com.backend;
 
 import java.io.BufferedReader;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
 import java.net.InetSocketAddress;
@@ -12,14 +12,16 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketException;
 import java.nio.charset.StandardCharsets;
+import java.util.Scanner;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-
-import com.api.Menu;
-import com.libs.JSONHandler;
-import com.libs.ScreenLib;
+import java.lang.Thread;
 import com.libs.Logging.Logger;
+import com.networking.ConMan;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.libs.*;
 
 public class ThreadController {
     // updates the JSON automatically.
@@ -44,9 +46,7 @@ public class ThreadController {
 
     private static JSONUpdate JSON_UPDATE = new JSONUpdate(); // Updates Data.json and Data.java
     private static quadThink QUAD_THINK = new quadThink(); // funni
-    private static clientP2P CLIENT_PEER_TO_PEER = new clientP2P(); // Manages peer to peer connections
     private static serverMan SERVER_MANAGER = new serverMan(); // Manages server connection
-    private static Heartbeat HEARTBEAT = new Heartbeat(); // heartbeat to maintain a connection
     private static ListenIncoming LISTEN_INCOMING = new ListenIncoming(); // listens for incoming connections
 
     public static void stopAllThreads() { // kindly stops all threads for ye
@@ -58,7 +58,6 @@ public class ThreadController {
         CLIENT_PEER_TO_PEER.stopThread();
         SERVER_MANAGER.stopThread();
         */
-        HEARTBEAT.stopThread();
         LISTEN_INCOMING.stopThread();
     }
     public static void startAThread(Enum<services> threadName) { // starts a thread for ye
@@ -74,9 +73,6 @@ public class ThreadController {
             }
             if (threadName.equals(services.SM) && !ThreadStatus.SM) {
 
-            }
-            if (threadName.equals(services.HEARTBEAT) && !ThreadStatus.HEARTBEAT) {
-                HEARTBEAT.startThread();
             }
             if (threadName.equals(services.LI) && !ThreadStatus.LI) {
                 LISTEN_INCOMING.startThread();
@@ -162,82 +158,7 @@ public class ThreadController {
             }
         }
     }
-
-    private static class clientP2P {
-        // Methods for managing P2P connections
-
-    }
     private static class serverMan {} //manages specific information for use with server connections
-
-    private static class Heartbeat implements Runnable {
-        // buh dum
-        private volatile boolean running = false;
-        private Thread worker;
-
-        public void startThread() throws IOException {
-            if (running) {
-                return;
-            }
-            Logger.log("backend/ThreadController/HeartBeat/startThread", "INFO", "Starting thread 'Heartbeat'");
-            running = true;
-            worker = Thread.ofVirtual().unstarted(this);
-            worker.start();
-        }
-        public void stopThread() {
-            if (!running) return;
-            Logger.log("backend/ThreadController/Heartbeat/stopThread", "INFO", "Stopping Thread 'Heartbeat'");
-            worker.interrupt();
-            try {
-                worker.join(2000);
-            } catch (InterruptedException ignored) {}
-        }
-
-        public void run() {
-            ThreadStatus.HEARTBEAT = true;
-            ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(1);
-            long lastPongTime = System.currentTimeMillis();
-            Socket socket = null;
-
-            while (running && socket == null) { 
-                /*try {
-                    Thread.sleep(1000);
-                } catch (InterruptedException ignored) {}*/
-                
-                try {
-                    socket = new Socket(Data.STORE.targetInfo.ip, Data.STORE.targetInfo.port);
-                } catch (IOException e) {
-                    Logger.log("backend/ThreadController/Heartbeat/run", "ERROR", "\n"+e);
-                    try {
-                        Thread.sleep(1000);
-                    } catch (InterruptedException ignored) {}
-                }
-            }
-            try (PrintWriter pw = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8), true)) {
-                BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream()));
-                scheduler.scheduleAtFixedRate( () -> { pw.println("PING"); }, 0, 30, TimeUnit.SECONDS);
-                while (running) {
-                    String in = reader.readLine();
-                    Logger.log("","", in); // to quickly check
-                    switch (in) {
-                        case "PONG": {
-                            lastPongTime = System.currentTimeMillis();
-                            break;
-                        }
-                        case "PING": {
-                            pw.println("PONG");
-                            break;
-                        }
-                    }
-                    if ((System.currentTimeMillis() - lastPongTime) > 30000) {
-                        Logger.log("debug line 213", "WARN", "That pingpong sure took awhile. PingPong took longer than 30 seconds!");
-                    }
-                }
-            } catch (Exception e) {
-                Logger.log("backend/ThreadController/Heartbeat/run", "ERROR", "\n"+e);
-            }
-            ThreadStatus.HEARTBEAT = false;
-        }
-    }
 
     // Thread
     private static class ListenIncoming implements Runnable { // subject or rewriting
@@ -245,6 +166,7 @@ public class ThreadController {
         private volatile boolean running = false;
         private ServerSocket server;
         private Thread worker;
+        Scanner userIn = new Scanner(System.in);
 
 
         public synchronized void startThread() throws IOException {
@@ -262,9 +184,6 @@ public class ThreadController {
             worker = Thread.ofVirtual().unstarted(this);
             worker.start();
             ThreadStatus.LI = true;
-            ScreenLib.Clear();
-            System.out.println("Now listening for connection requests");
-            ScreenLib.pause(750);
         }
         
         public synchronized void stopThread() {
@@ -278,40 +197,67 @@ public class ThreadController {
             }
             ThreadStatus.LI = false;
         }
-
         @Override
         public void run() {
             Logger.log("networking/ConMan/ListenIncoming/run", "INFO", "Thread ListenIncoming Running");
+            boolean returnMenu = false;
+            ObjectMapper mapper = new ObjectMapper();
+            JsonNode json = mapper.createObjectNode();
             try (ServerSocket s = server) { // using the already bound server
-                while (running) {
+                while (running && !returnMenu) {
                     try {
-                        Socket client = s.accept();
-                        Logger.log("networking/ConMan/ListenIncoming/run", "INFO", "Accepted Incoming request");
-                        Logger.log("networking/ConMan/ListenIncoming/run", "INFO", "Starting Virtual Thread of: Menu.chat()");
-                        Thread.ofVirtual().start(() -> Menu.chat(client));
+                        Thread.sleep(5000);
+                        Socket client = s.accept(); // waits someone to attempt to connect
+                        String cm = RAM.StdVars.currentMenu;
+                        //if (cm.equals("ConMan") | cm.equals("PASCO") | cm.equals("ClientConnection")) {
+                        //    json.put(ConMan.HEADERS.UAV);
+                        //}
+                        // save some data about the connectee
+                        DataInputStream in = new DataInputStream(client.getInputStream());
+                        Data.STORE.incomingInformation.ip = client.getInetAddress().getHostAddress();
+                        Data.STORE.incomingInformation.username = in.readUTF();
+                        Data.STORE.incomingInformation.uuid = in.readUTF();
+
+                        // send some data back
+                        DataOutputStream out = new DataOutputStream(client.getOutputStream());
+                        out.writeUTF(Data.STORE.userData.username);
+                        out.writeUTF(Data.STORE.userData.uuid);
+                        out.flush();
+                        ScreenLib.Clear();
+                        Logger.log("backend/ThreadController/ListenIncoming/method_run", "INFO", "Accepted Incoming request on Server-side. Prompting user.");
+                        Logger.log("backend/ThreadController/ListenIncoming/method_run", "INFO", "Request Information: "+"\nIP: "+Data.STORE.incomingInformation.ip+"\nUsername: "+Data.STORE.incomingInformation.username+"\nUUID: "+Data.STORE.incomingInformation.uuid);
+                        IO.interrupt = true;
+                        System.out.printf("A user is attempting to connect to you! Information has been listed below:\nUsername: %s\nIP: %s\nUUID: %s\n", Data.STORE.incomingInformation.username, Data.STORE.incomingInformation.ip, Data.STORE.incomingInformation.uuid);
+                        System.out.print("Would you like to connect? (y/n): ");
+                        String selection = userIn.nextLine();
+                        if (selection.equals("y")) {
+                            Logger.log("networking/ConMan/ListenIncoming/method_run", "INFO", "User Selection: y");
+                            System.out.print("Starting Connection!");
+                            RAM.VolVars.ConInProg = true;
+                            IO.interrupt = false; // dont forget to actually transfer the user to a text function.
+                            ConMan.ReceiverClientConnection(client);
+                            returnMenu = true;
+                        } else {
+                            Logger.log("networking/ConMan/ListenIncoming/method_run", "INFO", "Closing socket.");
+                            System.out.print("Closing Connection.");
+                            s.close();
+                            IO.interrupt = false;
+                            returnMenu = true;
+                        }
                     } catch (SocketException e) {
                         if (!running) break; // expected during shutdown
                     } catch (IOException e) {
                         Logger.log("networking/ConMan/ListenIncoming/run", "ERROR", ("error caught\n"+e));
                     }
                 }
+                
             } catch (Exception e) {
                 Logger.log("networking/ConMan/ListenIncoming/run", "ERROR", ("Fatal error\n"+e));
                 return;
             }
+            ThreadStatus.LI = false;
             Logger.log("networking/ConMan/ListenIncoming/run", "INFO", "Thread ListenIncoming Stopped");
             return;
-        }
-
-        private void handleClient(Socket client) { //repurpose to facciliate the Chat
-            Logger.log("networking/ConMan/ListenIncoming/handleClient", "INFO", "Recieved Socket information");
-            try (Socket c = client;
-                InputStream in = c.getInputStream();
-                OutputStream out = c.getOutputStream()) {
-                System.out.printf("InputStream: %s OutputStream: %s remote: %s local: %s%n", in, out, c.getRemoteSocketAddress(), c.getLocalSocketAddress());
-            } catch (IOException e) {
-                Logger.log("handleClient", "ERROR", e.toString());
-            }
         }
     }
 }

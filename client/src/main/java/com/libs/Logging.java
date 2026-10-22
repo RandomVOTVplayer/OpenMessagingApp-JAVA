@@ -52,6 +52,5 @@ public class Logging {
                 System.err.println(e);
             }
         }
-
     }
 }

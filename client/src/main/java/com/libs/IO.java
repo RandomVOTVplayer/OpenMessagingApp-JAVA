@@ -3,16 +3,15 @@ package com.libs;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.io.IOException;
-import com.api.Menu;
 import com.libs.Logging.Logger;
-import com.backend.Data;
 import com.backend.RAM;
 
 public class IO {
+    public static volatile boolean interrupt = false;
     private static final BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
     private static int jokeCounter = 0;
     private static class Store {
-        static volatile String input;
+    static volatile String input;
     }
     private static void drainInputBuffer() { //IO.write() fix seen here is attributed to PratikJoshi22 for helping investigate the cause and come up with a fix. See issue #4 for details on the problem.
         try {
@@ -31,6 +30,9 @@ public class IO {
     }
 
     public static String read(String type) {
+        if (interrupt) {
+            return "-1";
+        }
         if ("out".equals(type)) {
             if (Store.input != null) {
                 System.out.println(Store.input);
@@ -54,16 +56,16 @@ public class IO {
     private static String readLineInterruptible() {
         try {
             while (true) {
-                // If Menu.interrupt is set, abort and return null
-                if (Menu.interrupt) {
+                // If IO.interrupt is set, abort and return null
+                if (interrupt) {
                     Logger.log("libs/IO/readLineInterruptible", "INFO", "Interrupted reading of the line");
-                    return null;
+                    return "-1";
                 }
                 if (in.ready()) {
                     String line = in.readLine();
                     return line;
                 }
-                if (!RAM.Normal_Variables.noFluff) {
+                if (!RAM.StdVars.noFluff) {
                     try {
                         jokeCounter = jokeCounter + 1; // fun fact: it takes about 25 seconds for this counter to reach 500
                         if (jokeCounter >= 500) {
@@ -73,7 +75,7 @@ public class IO {
                             Thread.sleep(50); // small sleep to avoid busy wait
                     } catch (InterruptedException ie) {
                         Thread.currentThread().interrupt();
-                        return null;
+                        return null; // may need to change to "-1" if issues are happening
                     }
                 }
             }

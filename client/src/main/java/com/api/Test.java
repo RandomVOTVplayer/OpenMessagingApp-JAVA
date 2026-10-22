@@ -7,11 +7,5 @@ import com.backend.ThreadController;
 //file is only supposed to test functions and setups. In other words, Debug.
 
 public class Test {
-    public static void main(String[] args) {
-        ThreadController.startAThread(ThreadController.services.JSON_UPDATE);
-        try {
-            Thread.sleep(5000);
-        } catch (InterruptedException ignored) {};
-        ThreadController.stopAllThreads();
-    }
+    
 }

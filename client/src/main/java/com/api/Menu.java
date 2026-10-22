@@ -16,20 +16,21 @@ import java.util.Scanner;
 import com.backend.Data;
 import com.backend.ThreadController.services;
 import com.libs.IO;
-import com.networking.ConMan;
 import com.backend.ThreadController;
+import com.backend.RAM;
 
 public class Menu {
     static String red = ScreenLib.Colors.RED;
     static String green = ScreenLib.Colors.GREEN;
     static String yellow = ScreenLib.Colors.YELLOW;
     static String reset = ScreenLib.Colors.RESET;
-    public static boolean interrupt = false;
     // Main Menu
     public static int start(String welcome) {
         Logger.log("api/Main/start", "INFO", "Initializing 'Menu.java'");
         String[] options = {"Connect","Settings","About the program","Quit"};
         boolean reprint = true;
+        ThreadController.startAThread(services.LI);
+        RAM.StdVars.currentMenu = "Main";
 
         while(true) {
             try {
@@ -38,16 +39,19 @@ public class Menu {
                 Logger.log("api/Menu/start", "FATAL", "Runtime Exception caught\n"+e);
                 throw new RuntimeException(e);
             }
-                while (reprint && !(interrupt)) {
+                while (reprint && !(IO.interrupt)) {
                 ScreenLib.Clear();
                 System.out.println(welcome);
                 for(int i = 0; i < options.length; i++) {
                     System.out.println((i+1)+". "+options[i]);
                 };
                 IO.write("Use the numbers above to make a selection: ");
-                switch (Integer.parseInt(IO.read("return"))) {
+                int result = Integer.parseInt(IO.read("return"));
+                if (result == -1) {
+                    return -1;
+                }
+                switch (result) {
                     case 1: {
-                        ConMan cm = new ConMan();
                         ConMenu();
                         break;
                     }
@@ -63,6 +67,10 @@ public class Menu {
                         reprint = false;
                         return 1;
                     }
+                    case 128: {
+                        Logger.log("api/menu/method_start", "INFO", "Program Intterupted - Halting method_start");
+                        return -1;
+                    }
                     default: {
                         System.out.println("Invalid Response. Exiting...");
                         return 2;
@@ -74,6 +82,7 @@ public class Menu {
     }
     // Account Creation
     public static void createAccount() {
+        RAM.StdVars.currentMenu = "AccountCreate";
         Logger.log("Menu|createAccount", "INFO", "Initializing account creation");
         //works on account creation. This should usually only be needed once.
         ScreenLib.Clear();
@@ -89,9 +98,9 @@ public class Menu {
         Data.STORE.userData.username = IO.read("return");
         ScreenLib.Clear();
         System.out.println("Hello "+Data.STORE.userData.username+"! Answer the following questions:");
-        IO.write("What IP should this client listen too? (use 'def' for default) ");
+        IO.write("What IP should this client listen too? (press enter to use default) ");
         switch (IO.read("return")) {
-            case "def": {
+            case "": {
                 Data.STORE.internal.ip = "0.0.0.0";
                 break;
             }
@@ -108,13 +117,14 @@ public class Menu {
 
     // Settings screen
     public static void settings() {
+        RAM.StdVars.currentMenu = "Settings";
         Logger.log("Menu|settings", "INFO", "Initializing Settings.");
         //making sure an account is actually registered
         if (UserKit.verifyAccount() != true) {
             throw new RuntimeException("Account verification failed");
         }
         boolean go = true;
-        while (go && !(interrupt)) {
+        while (go && !(IO.interrupt)) {
             ScreenLib.Clear();
             System.out.println(Colors.GREEN+"Settings:"+Colors.RESET);
             System.out.println("Choose a number below");
@@ -196,8 +206,9 @@ public class Menu {
 
     // Communication Menu
     public static void chat(Socket request) {
+        RAM.StdVars.currentMenu = "Chat";
         Logger.log("api/Menu/chat", "INFO", "Interupt flag changed to true");
-        interrupt = true;
+        IO.interrupt = true;
         try {
             Thread.sleep(1000);
         } catch (InterruptedException ignored) {} //if program starts having problems, inspect this
@@ -217,13 +228,14 @@ public class Menu {
         String response = scan.nextLine();
         scan.close();
         if (response.toUpperCase().equals("N")) {
-            interrupt = false;
+            IO.interrupt = false;
             return;
         }
     }
     private static void ConMenu() {
+        RAM.StdVars.currentMenu = "ConMenu";
         Logger.log("api/Menu/ConMenu", "INFO", "preparing Connection Menu");
-        String[] options = {"Start/Stop listening for connection requests.", "Attempt a connection"};
+        String[] options = {"Attempt a connection"};
         ScreenLib.Clear();
         System.out.println(green+"Connection Menu"+reset);
         for (int i = 0; i < options.length; i++) {
@@ -234,10 +246,6 @@ public class Menu {
         switch(IO.read("return")) {
             case "1": {
                 ConMan.PASC();
-                break;
-            }
-            case "2": {
-                ThreadController.startAThread(services.HEARTBEAT);
                 break;
             }
             default: {
